@@ -1,0 +1,58 @@
+name: LMS Watch
+
+on:
+  # GitHub cron can lag 5-30 min; for tighter timing also trigger it from cron-job.org (README 4b).
+  # 15 min during 6:00-18:59 VN (23-11 UTC), hourly otherwise: ~1900 min/month, under the 2000 free private-repo minutes.
+  schedule:
+    - cron: '*/15 0-11,23 * * *'
+    - cron: '0 12-22 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: lms-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}  # branch tip, not trigger SHA: queued runs must see the latest state.json
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run LMS watcher
+        env:
+          COURSES: ${{ vars.COURSES }}  # Settings > Variables: mã môn, vd CO2003,MT1003; để trống = mọi môn
+          LMS_USER: ${{ secrets.LMS_USER }}
+          LMS_PASS: ${{ secrets.LMS_PASS }}
+          LMS_TOKEN: ${{ secrets.LMS_TOKEN }}
+          ZALO_BOT_TOKEN: ${{ secrets.ZALO_BOT_TOKEN }}
+          ZALO_CHAT_ID: ${{ secrets.ZALO_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m lms_watch.main
+
+      - name: Commit state.json if changed
+        if: always()
+        run: |
+          if [ -f state.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update state.json"
+              git push
+            fi
+          fi
