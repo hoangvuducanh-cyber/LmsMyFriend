@@ -17,6 +17,10 @@ class LoginError(Exception):
     pass
 
 
+class InvalidToken(RuntimeError):
+    """Moodle rejected the token itself (expired/revoked), as opposed to the LMS being down."""
+
+
 class _CASFormParser(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -142,6 +146,8 @@ def call(token: str, wsfunction: str, **params) -> dict | list:
         response.raise_for_status()
         raise RuntimeError(f"{wsfunction}: Moodle did not return valid JSON.") from None
     if isinstance(result, dict) and "exception" in result:
+        if result.get("errorcode") == "invalidtoken":
+            raise InvalidToken(f"{wsfunction}: {result.get('message') or 'invalid token'}")
         raise RuntimeError(f"{wsfunction}: {result.get('message') or result['exception']}")
     response.raise_for_status()
     if not isinstance(result, (dict, list)):

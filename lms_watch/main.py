@@ -40,7 +40,7 @@ def main(dry_run: bool) -> int:
         if os.environ.get("LMS_TOKEN"):
             try:
                 return lms.fetch_snapshot(os.environ["LMS_TOKEN"], codes)
-            except RuntimeError as e:  # Moodle rejected the token (expired/revoked): fall back to password login
+            except lms.InvalidToken as e:  # only a dead token needs SSO; LMS outages must not hammer SSO with the password
                 print(f"LMS_TOKEN rejected, logging in instead: {e}", file=sys.stderr)
         return lms.fetch_snapshot(lms.get_token(os.environ["LMS_USER"], os.environ["LMS_PASS"]), codes)
 

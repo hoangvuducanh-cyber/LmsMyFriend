@@ -382,3 +382,24 @@ def test_fetch_snapshot_filters_shortname_segments_and_tolerates_message_failure
     assert snapshot["courses"] == {"2": "Student Activities", "3": "LCN", "4": "Video archive"}
     assert crawled == [2, 3]
     assert snapshot["messages"] == {}
+
+
+@pytest.mark.parametrize(
+    ("payload", "invalid"),
+    [
+        ({"exception": "moodle_exception", "errorcode": "invalidtoken", "message": "Invalid token"}, True),
+        ({"exception": "moodle_exception", "errorcode": "generalexceptionmessage", "message": "OOM command not allowed"}, False),
+    ],
+)
+def test_call_flags_only_invalid_token_errors(monkeypatch, payload, invalid):
+    class Response:
+        def json(self):
+            return payload
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(lms.requests, "post", lambda *a, **k: Response())
+    with pytest.raises(RuntimeError) as error:
+        lms.call("tok", "core_webservice_get_site_info")
+    assert isinstance(error.value, lms.InvalidToken) is invalid
